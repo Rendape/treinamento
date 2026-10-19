@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="pt-BR" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Treinamento Comercial Rendapê</title>
+<link rel="icon" href="assets/symbol-3d.png">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;700;900&display=swap">
+<link rel="stylesheet" href="styles.css?v=202610191527">
+<link rel="stylesheet" href="app.css?v=202610191527">
+<script src="config.js?v=202610191527"></script>
+</head>
+<body>
+<div id="sprite"></div>
+
+<!-- ===== Login ===== -->
+<div class="login" id="loginView" hidden>
+  <div class="login-card">
+    <img src="assets/logo-white.svg" alt="Rendapê" class="login-logo">
+    <p class="eyebrow">Treinamento comercial · uso interno</p>
+    <h1>Entre com o e&#8209;mail <b>@rendape.com.br</b></h1>
+    <p class="muted">Seu progresso, testes e provas ficam salvos na sua conta. Só e-mails do Google Workspace da Rendapê entram.</p>
+    <div class="demo-box" id="demoBox" hidden><p class="eyebrow">Versão de validação</p><p class="muted sm">Aqui o login é simulado e o seu progresso fica só neste navegador. Digite seu nome para testar.</p><input id="demoName" type="text" placeholder="Seu nome" autocomplete="name"><label class="chk sm"><input type="checkbox" id="demoAdmin"> Quero ver também o painel do admin</label></div>
+    <button class="btn primary" id="loginBtn"><svg class="ico" aria-hidden="true" viewBox="0 0 24 24"><path d="M21.6 12.2c0-.7-.1-1.3-.2-1.9H12v3.7h5.4a4.6 4.6 0 0 1-2 3v2.5h3.2c1.9-1.7 3-4.3 3-7.3z" fill="#fff"/><path d="M12 22c2.7 0 5-.9 6.6-2.4l-3.2-2.5c-.9.6-2 1-3.4 1-2.6 0-4.8-1.8-5.6-4.1H3.1v2.6A10 10 0 0 0 12 22z" fill="#fff" opacity=".8"/><path d="M6.4 14a6 6 0 0 1 0-3.9V7.5H3.1a10 10 0 0 0 0 9z" fill="#fff" opacity=".6"/><path d="M12 6c1.5 0 2.8.5 3.8 1.5l2.8-2.8A10 10 0 0 0 3.1 7.5l3.3 2.6C7.2 7.8 9.4 6 12 6z" fill="#fff" opacity=".9"/></svg>Entrar com Google</button>
+    <p class="login-msg" id="loginMsg" hidden></p>
+    <p class="login-foot">Rendapê · uma empresa do Grupo Referência</p>
+  </div>
+</div>
+
+<!-- ===== App ===== -->
+<div id="appView" hidden>
+<header class="hdr">
+  <a class="brand" href="#/"><img class="logo-dark" src="assets/logo-white.svg" alt="Rendapê"><img class="logo-light" src="assets/logo-roxo.svg" alt="Rendapê" hidden><small>Treinamento comercial</small></a>
+  <nav class="hnav" aria-label="Principal"><a href="#/" data-nav="home">Início</a><a href="#/consulta" data-nav="consulta">Consulta</a><a href="#admin" id="adminLink" hidden>Admin</a></nav>
+  <div class="hacts">
+    <button class="ibtn" id="searchBtn" aria-label="Buscar no treinamento" title="Buscar"><svg class="ico" aria-hidden="true"><use href="#ic-search"/></svg></button>
+    <button class="ibtn" id="themeBtn" aria-label="Alternar tema claro e escuro" title="Tema"><span class="ticon"></span></button>
+    <div class="me"><button class="me-btn" id="meBtn" aria-haspopup="menu" aria-expanded="false"><span class="avatar" id="meAvatar"></span></button>
+      <div class="me-menu" id="meMenu" hidden><div class="me-name" id="meName"></div><div class="me-mail" id="meMail"></div><a href="#admin" id="adminLink2" hidden>Painel do admin</a><button type="button" id="logoutBtn">Sair</button></div></div>
+  </div>
+</header>
+<main id="view" class="page"></main>
+<footer class="foot">Rendapê · uma empresa do Grupo Referência</footer>
+
+<div class="sov" id="searchOv" hidden role="dialog" aria-label="Buscar" aria-modal="true">
+  <div class="sbox"><div class="sin"><svg class="ico" aria-hidden="true"><use href="#ic-search"/></svg><input id="q" type="search" placeholder="Buscar um assunto: aluguel, consórcio, golpe, renda…" autocomplete="off"><button class="ibtn" id="searchClose" aria-label="Fechar busca">✕</button></div><div class="sres" id="sres"><p class="muted sm">Digite ao menos 3 letras. Os resultados abrem direto no passo.</p></div></div>
+</div>
+
+<div id="deckMount"></div>
+
+<div class="ov" id="certOv" role="dialog" aria-label="Certificado" aria-modal="true"><div class="bar"><span class="brand"><img src="assets/logo-white.svg" alt="Rendapê" class="logo-dark"></span><span class="ctr"></span><span class="cert-acts"><button class="btn" id="certHome">Voltar ao início</button><button class="btn" id="closeCert">Fechar</button></span></div><div class="stage"><div class="cert" id="cert"></div></div><div class="nav"><span class="hint">Para imprimir ou salvar em PDF use o menu do navegador (Ctrl+P ou Cmd+P). Só o certificado sai na impressão.</span></div></div>
+
+<div class="ov" id="cards" role="dialog" aria-label="Treino rápido" aria-modal="true">
+  <div class="bar"><span class="brand"><img src="assets/logo-white.svg" alt="Rendapê" class="logo-dark"><small style="display:block">Treino rápido</small></span><span class="ctr num" id="trCtr"></span><button class="btn" id="closeCards">Fechar</button></div>
+  <div class="stage"><svg class="wm" aria-hidden="true"><rect width="100%" height="100%" fill="url(#rp-pat)"/></svg><div class="tr">
+    <div class="trsel" id="trSel"><button class="on" data-deck="all">Tudo</button><button data-deck="frases">Frases</button><button data-deck="obj">Objeções</button><button data-deck="per">Personas</button><button data-deck="wrong" id="trWrongBtn" hidden>Para revisar</button></div>
+    <div class="trprog" id="trProg"><i></i></div>
+    <div class="trstack" id="trStack"></div>
+    <div class="trbtns" id="trBtns"><button class="btn no" id="trNo"></button><span class="hint" id="trHint">Pense antes de responder</span><button class="btn ok" id="trOk"></button></div>
+  </div></div>
+  <div class="nav"><span class="hint">Arraste o cartão para a direita ou para a esquerda, ou toque nos botões. Setas do teclado também funcionam.</span><button class="btn" id="trRestart">Recomeçar</button></div>
+</div>
+</div>
+
+<!-- ===== Admin ===== -->
+<div id="adminView" hidden></div>
+
+<script type="module" src="app.js?v=202610191527"></script>
+</body>
+</html>
