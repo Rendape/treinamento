@@ -340,7 +340,12 @@ function renderStep(view, step) {
     </footer>
   </article>`;
   applyGlossary($('.lbody', view));
-  $('#stepNext').onclick = () => { if (!done) { const dd = { ...(S.progress.done || {}) }; dd[step.id] = Date.now(); saveProgress({ done: dd }); } go(next ? hrefOf(next) : `#/etapa/${st.id}`); };
+  $('#stepNext').onclick = () => { if (!done) { const dd = { ...(S.progress.done || {}) }; dd[step.id] = Date.now(); saveProgress({ done: dd }); } go(next ? hrefOf(next) : `#/etapa/${st.id}`);
+    // Último passo do módulo sem teste: se todos os módulos da etapa estão feitos, avisa que falta a prova final.
+    if (!next && st.hasFinal && !(S.progress.finals || {})[st.id]?.passed && st.sections.every(secDone)) { const nextSt = M().stages[st.idx + 1];
+      setTimeout(() => showDone({ tone: 'ok', eyebrow: `Módulo ${sec.idx + 1} concluído`, title: `Você terminou os módulos da Etapa ${st.n}`,
+        body: `Falta um passo: <b>a prova final da Etapa ${st.n}</b>. São 10 perguntas sorteadas e a nota mínima é 80%.${nextSt ? ` Só depois dela a Etapa ${nextSt.n} é liberada.` : ''}`,
+        primary: { label: 'Fazer a prova final', href: `#/prova/${st.id}` }, secondary: 'Fazer depois' }), 50); } };
   $('#undone')?.addEventListener('click', () => { const dd = { ...(S.progress.done || {}) }; delete dd[step.id]; saveProgress({ done: dd }); renderStep(view, step); });
 }
 
@@ -360,6 +365,21 @@ function renderQuiz(view, it) {
     onFinish: (right) => { const qb = { ...(S.progress.quizBest || {}) }; const prev = qb[quiz.id]; if (prev == null || right > prev) qb[quiz.id] = right; saveProgress({ quizBest: qb }); return prev; },
     passText: (pass, perfect) => perfect ? '<b>Módulo dominado.</b> Siga para o próximo.' : pass ? '<b>Módulo concluído.</b> Releia os temas que errou quando puder.' : '<b>Ainda não.</b> Releia os passos das perguntas erradas e refaça o teste.',
     reviewLink: () => `#/etapa/${st.id}`, reviewLabel: 'Rever os passos do módulo',
+    popup: ({ pass, right, total, redo, onClose }) => {
+      const need = Math.ceil(total * 0.8); const nextSec = st.sections[sec.idx + 1];
+      if (!pass) return showDone({ tone: 'no', eyebrow: `Teste finalizado · ${right} de ${total}`, title: 'Ainda não concluiu o módulo',
+        body: `Para concluir o módulo ${sec.idx + 1} você precisa de ${need} acertos. Veja abaixo as perguntas que errou, releia os passos e refaça o teste.`,
+        primary: { label: 'Refazer o teste', run: redo }, secondary: 'Ver o que errei', onClose });
+      if (nextSec) return showDone({ tone: 'ok', eyebrow: `Teste finalizado · ${right} de ${total}`, title: `Módulo ${sec.idx + 1} concluído`,
+        body: `Próximo: módulo ${nextSec.idx + 1}, ${esc(nextSec.plainTitle)}.`,
+        primary: { label: 'Ir para o próximo módulo', href: hrefOf(nextSec.items[0]) }, secondary: 'Ver meu resultado', onClose });
+      const nextSt = M().stages[st.idx + 1];
+      if (st.hasFinal) return showDone({ tone: 'ok', eyebrow: `Teste finalizado · ${right} de ${total}`, title: `Você terminou os módulos da Etapa ${st.n}`,
+        body: `Falta um passo: <b>a prova final da Etapa ${st.n}</b>. São 10 perguntas sorteadas e a nota mínima é 80%.${nextSt ? ` Só depois dela a Etapa ${nextSt.n} é liberada.` : ''}`,
+        primary: { label: 'Fazer a prova final', href: `#/prova/${st.id}` }, secondary: 'Fazer depois', onClose });
+      return showDone({ tone: 'ok', eyebrow: `Teste finalizado · ${right} de ${total}`, title: `Módulo ${sec.idx + 1} concluído`, body: `Você concluiu a Etapa ${st.n}.`,
+        primary: { label: 'Voltar à etapa', href: `#/etapa/${st.id}` }, secondary: 'Ver meu resultado', onClose });
+    },
     afterHtml: (pass) => { const nextSec = st.sections[sec.idx + 1]; const nx = pass ? (nextSec ? nextSec.items[0] : (st.hasFinal ? { type: 'final', stageId: st.id } : null)) : null; return nx ? `<a class="btn primary" href="${hrefOf(nx)}">${nextSec ? 'Próximo módulo' : 'Ir para a prova'} ${ic('arrow')}</a>` : `<a class="btn" href="#/etapa/${st.id}">Voltar à etapa</a>`; },
   });
 }
@@ -386,9 +406,24 @@ function buildQuiz(w, qs, o) {
       (wrongs.length ? `<div class="rev"><span class="k">Para revisar</span>${wrongs.map(k => `<div><b>${k + 1}. ${esc(qs[k].q)}</b><span>Resposta certa: ${esc(qs[k].o[qs[k].a])}</span></div>`).join('')}<a href="${o.reviewLink()}">${o.reviewLabel} →</a></div>` : '') +
       `<div class="acts"><button class="btn" type="button" data-redo>Refazer</button>${o.afterHtml(pass)}</div>`;
     $('[data-redo]', qf).onclick = reset; paintBest(); o.onRendered?.(qf); qf.scrollIntoView({ block: 'center' });
+    o.popup?.({ pass, perfect, right, total: qs.length, redo: () => ($('[data-redo]', qf) || {}).onclick?.(), onClose: () => qf.scrollIntoView({ block: 'start' }) });
   };
   qs.forEach((q, k) => { const d = document.createElement('div'); d.className = 'q'; d.innerHTML = `${q.ctx ? `<div class="qctx"><span class="k">A cena</span><p>${esc(q.ctx)}</p></div>` : ''}<p class="qt"><span>${k + 1}.</span>${esc(q.q)}</p><div class="opts"></div><p class="fb"></p>`; buildOpts(d, q, k); qsEl.appendChild(d); });
   paintBest();
+}
+
+// Aviso de fim de teste/prova: deixa claro que acabou e qual é o próximo passo.
+function showDone({ tone, eyebrow, title, body, primary, secondary, onClose }) {
+  $('#doneDlg')?.remove();
+  const d = document.createElement('dialog'); d.id = 'doneDlg'; d.className = 'donedlg ' + (tone || '');
+  d.innerHTML = `<span class="eyebrow">${eyebrow}</span><h3>${title}</h3><p>${body}</p><div class="acts">${primary.href ? `<a class="btn primary" href="${primary.href}" data-go>${primary.label} ${ic('arrow')}</a>` : `<button class="btn primary" type="button" data-go>${primary.label}</button>`}<button class="btn ghost" type="button" data-close>${secondary || 'Fechar'}</button></div>`;
+  document.body.appendChild(d);
+  const close = () => { d.close(); d.remove(); };
+  $('[data-close]', d).onclick = () => { close(); onClose?.(); }; d.addEventListener('cancel', () => d.remove());
+  d.addEventListener('click', (e) => { if (e.target === d) close(); });
+  $('[data-go]', d).onclick = () => { close(); primary.run?.(); };
+  window.addEventListener('hashchange', close, { once: true });
+  d.showModal(); $('[data-go]', d).focus();
 }
 
 /* ========== Prova final ========== */
@@ -410,6 +445,16 @@ function renderFinal(view, st) {
         saveProgress({ finals: f }); return prev ? prev.right : null; },
       passText: (pass) => pass ? `<b>Você passou na prova da Etapa ${st.n}.</b> Gere seu certificado.` : '<b>Nota mínima é 80%.</b> Releia os módulos das perguntas erradas e tente de novo com novas perguntas.',
       reviewLink: () => `#/etapa/${st.id}`, reviewLabel: 'Rever os módulos da etapa',
+      popup: ({ pass, right, total, onClose }) => {
+        const nextSt = M().stages[st.idx + 1];
+        if (!pass) return showDone({ tone: 'no', eyebrow: `Prova finalizada · ${right} de ${total}`, title: 'Ainda não foi desta vez',
+          body: `A nota mínima é 80% (${Math.ceil(total * 0.8)} de ${total}). Veja abaixo o que errou, revise os módulos e tente de novo: as perguntas mudam a cada tentativa.`,
+          primary: { label: 'Nova tentativa', run: start }, secondary: 'Ver o que errei', onClose });
+        showDone({ tone: 'ok', eyebrow: `Prova finalizada · ${right} de ${total}`, title: `Você passou na prova da Etapa ${st.n}`,
+          body: nextSt ? `<b>A Etapa ${nextSt.n} (${esc(nextSt.title)}) está liberada.</b> Se quiser, gere antes o seu certificado.` : 'Você concluiu o treinamento. Gere o seu certificado.',
+          primary: nextSt ? { label: `Ir para a Etapa ${nextSt.n}`, href: `#/etapa/${nextSt.id}` } : { label: 'Gerar certificado', run: () => { const f = (S.progress.finals || {})[st.id]; openCert(st.n, st.title, f.right, f.total); } },
+          secondary: 'Ver meu resultado', onClose });
+      },
       afterHtml: (pass) => (pass ? `<button class="btn primary" type="button" id="certGo2">Gerar certificado</button>` : `<a class="btn" href="#/etapa/${st.id}">Voltar à etapa</a>`) + `<a class="btn ghost" href="#/">Voltar ao início</a>`,
       onRendered: (qf) => { const r = $('[data-redo]', qf); if (r) { r.textContent = 'Nova tentativa'; r.onclick = start; } $('#certGo2', qf)?.addEventListener('click', () => { const f = (S.progress.finals || {})[st.id]; openCert(st.n, st.title, f.right, f.total); }); },
     });

@@ -468,3 +468,10 @@
 .qed .optrow .fbo{margin-left:32px;width:calc(100% - 32px);font-size:13px;opacity:.9}
 .adm-user .unlock{border:2px solid var(--line);border-radius:12px;padding:10px 12px}
 .chk-list{display:grid;gap:6px}
+
+.donedlg{width:min(460px,calc(100% - 32px));background:var(--surface);color:var(--fg);border:2px solid var(--line);border-top:4px solid var(--roxo);border-radius:16px;padding:24px 24px 20px}
+.donedlg.ok{border-top-color:var(--ok)}.donedlg.no{border-top-color:var(--warn)}
+.donedlg::backdrop{background:rgba(14,14,28,.72)}
+.donedlg h3{margin:8px 0 8px;font-size:1.35rem}
+.donedlg p{color:var(--body);margin:0 0 20px;line-height:1.5}
+.donedlg .acts{display:flex;gap:8px;flex-wrap:wrap}
