@@ -64,11 +64,18 @@ function paintContent(body) {
   body.innerHTML = `<div class="adm-cols"><aside class="adm-tree" id="admTree"></aside><section class="adm-edit" id="admEdit"></section></div>`;
   paintTree(); paintEditor();
 }
+// Passo compartilhado ({ id, order, ref }): aponta para o passo de origem, em outra etapa. Só leitura aqui.
+function refOrigin(l) {
+  if (!l?.ref) return null;
+  for (const st of C.stages) for (const sec of st.sections) for (const o of sec.lessons) if (!o.ref && o.id === l.ref) return { st, sec, l: o };
+  return null;
+}
+const refLabel = (l) => { const o = refOrigin(l); return o ? `Mesmo passo de ${o.st.title}: ${o.l.title}` : `Passo compartilhado sem origem (${l.ref})`; };
 function paintTree() {
   const t = $('#admTree');
   t.innerHTML = sortedStages().map((st, i) => `<div class="tr-stage ${sel?.type === 'stage' && sel.id === st.id ? 'on' : ''}" data-sel="stage:${st.id}"><span class="eyebrow">Etapa ${i + 1}</span><b>${esc(st.title)}</b></div>
     <ol class="tr-secs">${st.sections.slice().sort((a, b) => a.order - b.order).map(sec => `<li><div class="tr-sec ${sel?.type === 'section' && sel.id === sec.id ? 'on' : ''}" data-sel="section:${sec.id}">${sec.title.replace(/<[^>]+>/g, '')}</div>
-      <ol class="tr-les">${sec.lessons.slice().sort((a, b) => a.order - b.order).map(l => `<li class="${sel?.type === 'lesson' && sel.id === l.id ? 'on' : ''}" data-sel="lesson:${l.id}">${esc(l.title)}</li>`).join('')}<li class="tr-add" data-add="lesson:${sec.id}">+ Novo passo</li></ol></li>`).join('')}<li class="tr-add" data-add="section:${st.id}">+ Novo módulo</li></ol>`).join('') + `<button class="btn tr-addstage" data-add="stage">+ Nova etapa</button>
+      <ol class="tr-les">${sec.lessons.slice().sort((a, b) => a.order - b.order).map(l => `<li class="${sel?.type === 'lesson' && sel.id === l.id ? 'on' : ''}${l.ref ? ' ref' : ''}" data-sel="lesson:${l.id}">${esc(l.ref ? refLabel(l) : l.title)}</li>`).join('')}<li class="tr-add" data-add="lesson:${sec.id}">+ Novo passo</li></ol></li>`).join('')}<li class="tr-add" data-add="section:${st.id}">+ Novo módulo</li></ol>`).join('') + `<button class="btn tr-addstage" data-add="stage">+ Nova etapa</button>
     <div class="tr-tools"><button class="btn ghost sm" id="admExport">Exportar JSON</button><label class="btn ghost sm">Importar JSON<input type="file" id="admImport" accept="application/json" hidden></label><button class="btn ghost sm" id="admSeed">Restaurar conteúdo padrão</button></div>`;
   $$('[data-sel]', t).forEach(el => el.onclick = () => { const [type, id] = el.dataset.sel.split(':'); sel = { type, id }; paintTree(); paintEditor(); if (window.matchMedia('(max-width:900px)').matches) $('#admEdit').scrollIntoView({ block: 'start' }); });
   $$('[data-add]', t).forEach(el => el.onclick = () => addNode(el.dataset.add));
@@ -96,16 +103,26 @@ function paintEditor() {
   const { st, sec, l } = f;
   if (sel.type === 'stage') {
     const i = sortedStages().indexOf(st) + 1;
+    // Portão da etapa (requiresFinal). Núcleo: a etapa anterior do núcleo pela ordem. Trilha: o portão é uma
+    // etapa do núcleo (a prova da Base comercial) e não muda por aqui, porque a etapa anterior pela ordem
+    // pode ser a trilha de outro papel, que a pessoa não vê.
+    const isTrack = (st.track || 'core') !== 'core'; const hasFin = st.sections.some(s => s.finalId);
+    const core = sortedStages().filter(x => (x.track || 'core') === 'core'); const prevCore = isTrack ? null : core[core.indexOf(st) - 1];
+    const reqSt = st.requiresFinal ? C.stages.find(x => x.id === st.requiresFinal) : null; const reqName = reqSt ? esc(reqSt.short || reqSt.title) : esc(st.requiresFinal || '');
+    const reqHtml = isTrack
+      ? `<p class="chk" id="stReqFixed">${st.requiresFinal ? `Só libera depois da prova final de <b>${reqName}</b>.` : 'Sem portão: abre sem depender de prova.'} Numa trilha o portão é uma etapa do núcleo comum e não muda por aqui.</p>`
+      : `<label class="chk"><input type="checkbox" id="stReq" ${st.requiresFinal ? 'checked' : ''} ${!prevCore && !st.requiresFinal ? 'disabled' : ''}> ${st.requiresFinal ? `Só libera depois da prova final de <b>${reqName}</b>` : `Só libera depois da prova final da etapa anterior do núcleo${prevCore ? ` (${esc(prevCore.short || prevCore.title)})` : ' (não se aplica à primeira etapa)'}`}</label>`;
     e.innerHTML = `<div class="ed-head"><span class="eyebrow">Etapa ${i}</span><div class="ed-acts"><button class="btn ghost sm" data-mv="-1">↑ Subir</button><button class="btn ghost sm" data-mv="1">↓ Descer</button><button class="btn ghost sm danger" data-del>Excluir etapa</button></div></div>
       ${field('Título da etapa', 'title', st.title)}${field('Nome curto (menu e abas)', 'short', st.short || '')}${field('Descrição (card da etapa)', 'desc', st.desc || '', { multi: true, rows: 2 })}
       <h4>Capa da etapa</h4>${field('Linha pequena acima do título', 'h_eyebrow', st.hero?.eyebrow || '')}${field('Título da capa', 'h_title', st.hero?.title || '', { hint: 'Use <b>…</b> para a parte em destaque.' })}${field('Texto de abertura', 'h_lede', st.hero?.lede || '', { multi: true, rows: 2 })}${field('Imagem (caminho em assets/)', 'h_img', st.hero?.img || '', { hint: 'Ex.: assets/onboarding.jpg. Deixe vazio para capa sem foto.' })}
       ${field('Linhas de rodapé da capa (uma por linha)', 'meta', (st.meta || []).join('\n'), { multi: true, rows: 3 })}
-      <h4>Regras da etapa</h4>${field('Prazo para concluir (dias a partir do primeiro acesso da pessoa)', 'dueDays', st.dueDays ?? '', { hint: 'Deixe vazio para não ter prazo. A pessoa vê o prazo no início e a etapa aparece como atrasada depois dele.' })}<label class="chk"><input type="checkbox" id="stOrdered" ${st.ordered ? 'checked' : ''}> Ordem obrigatória: cada módulo só abre depois do anterior concluído (passos lidos e teste aprovado)</label><label class="chk"><input type="checkbox" id="stReq" ${st.requiresFinal ? 'checked' : ''} ${i === 1 ? 'disabled' : ''}> Só libera depois da prova final da etapa anterior${i === 1 ? ' (não se aplica à primeira etapa)' : ''}</label><label class="chk"><input type="checkbox" id="stFinal" ${st.sections.some(s => s.finalId) ? 'checked' : ''}> Esta etapa tem prova final (10 perguntas sorteadas, nota mínima 80%)</label><small class="muted">A prova usa as perguntas dos testes dos módulos mais as perguntas extras cadastradas em "Testes e provas".</small>`;
+      <h4>Regras da etapa</h4>${field('Prazo para concluir (dias a partir do primeiro acesso da pessoa)', 'dueDays', st.dueDays ?? '', { hint: 'Deixe vazio para não ter prazo. A pessoa vê o prazo no início e a etapa aparece como atrasada depois dele.' + (st.dueFrom ? ` O prazo não conta antes de ${esc(st.dueFrom.split('-').reverse().join('/'))}.` : '') })}<label class="chk"><input type="checkbox" id="stOrdered" ${st.ordered ? 'checked' : ''}> Ordem obrigatória: cada módulo só abre depois do anterior concluído (passos lidos e teste aprovado)</label>${reqHtml}<label class="chk"><input type="checkbox" id="stFinal" ${hasFin ? 'checked' : ''}> Esta etapa tem prova final (10 perguntas sorteadas)</label><label class="f"><span class="k">Nota mínima da prova (%)</span><input name="passPct" id="stPass" type="number" min="50" max="100" step="1" value="${st.passPct || 80}" ${hasFin ? '' : 'disabled'}><small>Entre 50 e 100. Sem valor, vale 80.</small></label><small class="muted">A prova usa as perguntas dos testes dos módulos mais as perguntas extras cadastradas em "Testes e provas".</small>`;
     st.hero = st.hero || {};
-    bindFields(e, st, { dueDays: v => { const n = parseInt(v, 10); st.dueDays = isNaN(n) || n <= 0 ? null : n; }, h_eyebrow: v => st.hero.eyebrow = v, h_title: v => st.hero.title = v, h_lede: v => st.hero.lede = v, h_img: v => st.hero.img = v, meta: v => st.meta = v.split('\n').map(x => x.trim()).filter(Boolean) });
+    bindFields(e, st, { passPct: v => { const n = parseInt(v, 10); if (!v.trim()) delete st.passPct; else if (n >= 50 && n <= 100) st.passPct = n; }, dueDays: v => { const n = parseInt(v, 10); st.dueDays = isNaN(n) || n <= 0 ? null : n; }, h_eyebrow: v => st.hero.eyebrow = v, h_title: v => st.hero.title = v, h_lede: v => st.hero.lede = v, h_img: v => st.hero.img = v, meta: v => st.meta = v.split('\n').map(x => x.trim()).filter(Boolean) });
     $('#stOrdered').onchange = (ev) => { st.ordered = ev.target.checked; markDirty(); };
-    $('#stReq').onchange = (ev) => { const prev = sortedStages()[i - 2]; if (ev.target.checked && prev) st.requiresFinal = prev.id; else delete st.requiresFinal; markDirty(); };
-    $('#stFinal').onchange = (ev) => { const last = st.sections.slice().sort((a, b) => a.order - b.order).pop(); if (!last) { alert('Crie um módulo primeiro.'); ev.target.checked = false; return; } st.sections.forEach(s => s.finalId = null); if (ev.target.checked) last.finalId = 'final-' + st.id; markDirty(); };
+    $('#stReq')?.addEventListener('change', (ev) => { if (ev.target.checked && prevCore) st.requiresFinal = prevCore.id; else delete st.requiresFinal; markDirty(); paintEditor(); });
+    $('#stPass').onchange = (ev) => { ev.target.value = st.passPct || 80; };
+    $('#stFinal').onchange = (ev) => { const last = st.sections.slice().sort((a, b) => a.order - b.order).pop(); if (!last) { alert('Crie um módulo primeiro.'); ev.target.checked = false; return; } st.sections.forEach(s => s.finalId = null); if (ev.target.checked) last.finalId = 'final-' + st.id; markDirty(); paintEditor(); };
     $$('[data-mv]', e).forEach(b => b.onclick = () => moveNode(C.stages, st, +b.dataset.mv));
     $('[data-del]', e).onclick = () => { if (!confirm(`Excluir a etapa "${st.title}" e todos os seus módulos e passos?`)) return; C.stages = C.stages.filter(x => x !== st); C.quizzes = C.quizzes.filter(q => !st.sections.some(s => s.id === q.sectionId)); renumber(C.stages); sel = null; markDirty(); paintTree(); paintEditor(); };
   } else if (sel.type === 'section') {
@@ -120,6 +137,14 @@ function paintEditor() {
     $('[data-del]', e).onclick = () => { if (!confirm(`Excluir o módulo "${sec.title.replace(/<[^>]+>/g, '')}" e seus passos?`)) return; st.sections = st.sections.filter(x => x !== sec); C.quizzes = C.quizzes.filter(q => q.sectionId !== sec.id); renumber(st.sections); sel = { type: 'stage', id: st.id }; markDirty(); paintTree(); paintEditor(); };
     $('[data-mkquiz]', e)?.addEventListener('click', () => { const q = { id: 'qz-' + sec.id, sectionId: sec.id, questions: [] }; C.quizzes.push(q); sec.quizId = q.id; markDirty(); testSel = q.id; tab = 'testes'; $$('.adm-tabs button').forEach(x => x.classList.toggle('on', x.dataset.tab === 'testes')); paint(); });
     $('[data-goquiz]', e)?.addEventListener('click', (ev) => { ev.preventDefault(); testSel = quiz.id; tab = 'testes'; $$('.adm-tabs button').forEach(x => x.classList.toggle('on', x.dataset.tab === 'testes')); paint(); });
+  } else if (l.ref) {
+    const o = refOrigin(l);
+    e.innerHTML = `<div class="ed-head"><span class="eyebrow">Passo compartilhado · ${sec.title.replace(/<[^>]+>/g, '')}</span><div class="ed-acts"><button class="btn ghost sm" data-mv="-1">↑ Subir</button><button class="btn ghost sm" data-mv="1">↓ Descer</button><button class="btn ghost sm danger" data-del>Tirar daqui</button></div></div>
+      <p id="refInfo"><b>${esc(refLabel(l))}</b></p><p class="muted">É o mesmo passo, não uma cópia: quem concluir num lugar conclui no outro. O texto se edita só na origem${o ? ` (${esc(o.st.title)} · ${esc(o.sec.title.replace(/<[^>]+>/g, ''))})` : ''}.</p>
+      ${o ? `<button class="btn" data-origin>Abrir o passo de origem</button>` : ''}`;
+    $$('[data-mv]', e).forEach(b => b.onclick = () => moveNode(sec.lessons, l, +b.dataset.mv));
+    $('[data-del]', e).onclick = () => { if (!confirm('Tirar o passo compartilhado deste módulo? O passo de origem continua.')) return; sec.lessons = sec.lessons.filter(x => x !== l); renumber(sec.lessons); sel = { type: 'section', id: sec.id }; markDirty(); paintTree(); paintEditor(); };
+    $('[data-origin]', e)?.addEventListener('click', () => { sel = { type: 'lesson', id: o.l.id }; paintTree(); paintEditor(); });
   } else {
     e.innerHTML = `<div class="ed-head"><span class="eyebrow">Passo · ${sec.title.replace(/<[^>]+>/g, '')}</span><div class="ed-acts"><button class="btn ghost sm" data-mv="-1">↑ Subir</button><button class="btn ghost sm" data-mv="1">↓ Descer</button><button class="btn ghost sm danger" data-del>Excluir passo</button></div></div>
       ${field('Título do passo', 'title', l.title)}
@@ -170,35 +195,52 @@ function paintTests(body) {
 
 /* ================= Pessoas ================= */
 let onlyLate = false;
+const ROLES = { sdr: 'SDR', closer: 'Closer', ambos: 'Os dois' };
+const roleLabel = (g) => ROLES[(g || {}).role] || 'Sem papel';
+// Mesma regra de visibleTracks (app.js), repetida aqui para não recarregar o app: admin e "os dois" veem tudo.
+const seesTrack = (g, isAdmin, track) => { const r = (g || {}).role; return track === 'core' || isAdmin || r === 'ambos' || r === track; };
+let peopleBody = null;
 async function paintPeople(body) {
+  peopleBody = body;
   body.innerHTML = '<p class="muted">Carregando…</p>';
-  try { users = await S.backend.listUsers(); } catch (e) { body.innerHTML = `<p class="muted">Não foi possível listar as pessoas: ${esc(e.message || e)}</p>`; return; }
+  let grants = {}; let grantsFail = false;
+  try { users = await S.backend.listUsers(); grants = await S.backend.listGrants().catch((e) => { grantsFail = true; console.warn('Painel: não foi possível ler os papéis (grants)', e); return {}; }) || {}; } catch (e) { body.innerHTML = `<p class="muted">Não foi possível listar as pessoas: ${esc(e.message || e)}</p>`; return; }
   const stages = sortedStages();
   const fmt = (iso) => iso ? new Date(iso).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit', year: '2-digit' }) : '—';
   const fmtTs = (ts) => ts ? new Date(ts).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' }) : '';
   users.sort((a, b) => (b.lastSeen || '').localeCompare(a.lastSeen || ''));
-  const totalL = stages.flatMap(s => s.sections.flatMap(x => x.lessons)).length;
+  const admins = ((S.config || {}).admins || []).map(e => e.toLowerCase());
+  const isAdm = (u) => admins.includes((u.email || '').toLowerCase());
+  const seen = (u, st) => seesTrack(grants[u.uid], isAdm(u), st.track || 'core');
   const isLate = (u) => Object.values((u.summary || {}).stages || {}).some(x => x.overdue);
   const list = onlyLate ? users.filter(isLate) : users;
-  const cell = (u, st) => { const s = u.summary || {}; const f = (s.finals || {})[st.id]; const sg = (s.stages || {})[st.id];
+  const cell = (u, st) => { if (!seen(u, st)) return '<span class="muted">—</span>'; const s = u.summary || {}; const f = (s.finals || {})[st.id]; const sg = (s.stages || {})[st.id];
     if (sg?.complete) return `<span class="tag ok">Concluída${f ? ` · ${f.right}/${f.total}` : ''}</span>`;
     const pct = sg ? `${sg.pct}%` : '0%'; const late = sg?.overdue ? `<br><small class="late">atrasada desde ${fmtTs(sg.due)}</small>` : (sg?.due ? `<br><small class="muted">até ${fmtTs(sg.due)}</small>` : '');
     return `<span class="tag ${sg?.overdue ? 'no' : ''}">${pct}</span>${f && !f.passed ? `<br><small class="muted">prova ${f.right}/${f.total}</small>` : ''}${late}`; };
-  const rows = list.map(u => { const s = u.summary || {}; return `<tr data-u="${u.uid}"><td><b>${esc(u.name || u.email)}</b><br><small>${esc(u.email)}</small></td><td>${fmt(u.lastSeen)}</td><td><div class="pbar"><i style="width:${totalL ? 100 * (s.lessonsDone || 0) / totalL : 0}%"></i></div><small>${s.lessonsDone || 0} de ${totalL}${s.minutes ? ` · ${s.minutes} min` : ''}</small></td><td>${s.quizAvg != null ? s.quizAvg + '%' : '—'}<br><small>${s.quizzesDone || 0} teste(s)</small></td>${stages.map(st => `<td>${cell(u, st)}</td>`).join('')}</tr>`; }).join('');
+  const rows = list.map(u => { const s = u.summary || {}; return `<tr data-u="${u.uid}"><td><b>${esc(u.name || u.email)}</b><br><small>${esc(u.email)}</small></td><td>${roleLabel(grants[u.uid])}</td><td>${fmt(u.lastSeen)}</td><td><div class="pbar"><i style="width:${s.lessonsTotal ? 100 * (s.lessonsDone || 0) / s.lessonsTotal : 0}%"></i></div><small>${s.lessonsDone || 0} de ${s.lessonsTotal || 0}${s.minutes ? ` · ${s.minutes} min` : ''}</small></td><td>${s.quizAvg != null ? s.quizAvg + '%' : '—'}<br><small>${s.quizzesDone || 0} teste(s)</small></td>${stages.map(st => `<td>${cell(u, st)}</td>`).join('')}</tr>`; }).join('');
   const done = users.filter(u => u.summary && Object.values(u.summary.stages || {}).some(x => x.complete)).length;
   const late = users.filter(isLate).length;
   body.innerHTML = `<div class="adm-kpis"><div><b>${users.length}</b><span>pessoas entraram</span></div><div><b>${users.filter(u => (u.summary?.lessonsDone || 0) > 0).length}</b><span>começaram a estudar</span></div><div><b>${done}</b><span>concluíram ao menos 1 etapa</span></div><div><b class="${late ? 'late' : ''}">${late}</b><span>com etapa atrasada</span></div><div><b>${users.length ? Math.round(users.reduce((a, u) => a + (u.summary?.quizAvg || 0), 0) / users.length) : 0}%</b><span>média nos testes</span></div></div>
+    ${grantsFail ? '<p class="late" id="grantsWarn">Não foi possível ler os papéis. Recarregue antes de alterar.</p>' : ''}
     <div class="adm-toolbar"><label class="chk"><input type="checkbox" id="fLate" ${onlyLate ? 'checked' : ''}> Só quem está atrasado</label><span class="sp"></span><button class="btn ghost sm" id="csvBtn">Exportar CSV</button></div>
-    <div class="adm-tablewrap"><table class="adm-table"><thead><tr><th>Colaborador</th><th>Último acesso</th><th>Passos</th><th>Testes</th>${stages.map((st, i) => `<th>Etapa ${i + 1}</th>`).join('')}</tr></thead><tbody>${rows || `<tr><td colspan="${4 + stages.length}" class="muted">${onlyLate ? 'Ninguém atrasado.' : 'Ninguém entrou ainda.'}</td></tr>`}</tbody></table></div>
+    <div class="adm-tablewrap"><table class="adm-table"><thead><tr><th>Colaborador</th><th>Papel</th><th>Último acesso</th><th>Passos</th><th>Testes</th>${stages.map((st, i) => `<th>Etapa ${i + 1}</th>`).join('')}</tr></thead><tbody>${rows || `<tr><td colspan="${5 + stages.length}" class="muted">${onlyLate ? 'Ninguém atrasado.' : 'Ninguém entrou ainda.'}</td></tr>`}</tbody></table></div>
     <p class="muted sm">Clique em uma pessoa para ver o detalhe por módulo e, se precisar, marcar um passo ou teste como concluído.</p><div id="admUser"></div>`;
   $('#fLate').onchange = (e) => { onlyLate = e.target.checked; paintPeople(body); };
   $('#csvBtn').onclick = () => {
-    const head = ['Nome', 'E-mail', 'Último acesso', 'Passos concluídos', 'Passos total', 'Minutos estudados', 'Média testes %', ...stages.flatMap((st, i) => [`Etapa ${i + 1} %`, `Etapa ${i + 1} prova`, `Etapa ${i + 1} atrasada`])];
-    const lines = users.map(u => { const s = u.summary || {}; return [u.name || '', u.email, fmt(u.lastSeen), s.lessonsDone || 0, totalL, s.minutes || 0, s.quizAvg ?? '', ...stages.flatMap(st => { const sg = (s.stages || {})[st.id]; const f = (s.finals || {})[st.id]; return [sg ? sg.pct : 0, f ? `${f.right}/${f.total}${f.passed ? ' aprovado' : ''}` : '', sg?.overdue ? 'sim' : 'não']; })]; });
+    const head = ['Nome', 'E-mail', 'Papel', 'Último acesso', 'Passos concluídos', 'Passos total', 'Minutos estudados', 'Média testes %', ...stages.flatMap((st, i) => [`Etapa ${i + 1} %`, `Etapa ${i + 1} prova`, `Etapa ${i + 1} atrasada`])];
+    const lines = users.map(u => { const s = u.summary || {}; return [u.name || '', u.email, roleLabel(grants[u.uid]), fmt(u.lastSeen), s.lessonsDone || 0, s.lessonsTotal || 0, s.minutes || 0, s.quizAvg ?? '', ...stages.flatMap(st => { const sg = (s.stages || {})[st.id]; const f = (s.finals || {})[st.id]; return [sg ? sg.pct : 0, f ? `${f.right}/${f.total}${f.passed ? ' aprovado' : ''}` : '', sg?.overdue ? 'sim' : 'não']; })]; });
     const csv = [head, ...lines].map(r => r.map(x => `"${String(x).replace(/"/g, '""')}"`).join(';')).join('\n');
     const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['﻿' + csv], { type: 'text/csv;charset=utf-8' })); a.download = `treinamento-rendape-${new Date().toISOString().slice(0, 10)}.csv`; a.click();
   };
   $$('tr[data-u]', body).forEach(tr => tr.onclick = () => showUser(users.find(x => x.uid === tr.dataset.u)));
+}
+// Provas aprovadas de etapas antigas (legacyStages, fora do conteúdo atual), como em "Certificados anteriores" no app.
+function legacyLine(fin) {
+  const leg = C.legacyStages || {}; const cur = new Set(C.stages.map(st => st.id)); const ids = Object.keys(leg).filter(id => !cur.has(id));
+  if (!ids.length) return '';
+  const got = ids.filter(id => fin[id]?.passed).map(id => `${esc(leg[id])} (${fin[id].right}/${fin[id].total})`);
+  return `<p class="sm" id="uLegacy"><b>Certificados anteriores:</b> ${got.length ? got.join(', ') : '<span class="muted">nenhum</span>'}</p>`;
 }
 async function showUser(u) {
   const stages = sortedStages(); const det = $('#admUser'); det.innerHTML = '<p class="muted">Carregando…</p>';
@@ -207,16 +249,19 @@ async function showUser(u) {
   const qb = { ...(g.quizBest || {}), ...(p.quizBest || {}) }, done = { ...(g.done || {}), ...(p.done || {}) }, fin = p.finals || {};
   const quizOf = (sec) => C.quizzes.find(x => x.sectionId === sec.id);
   det.innerHTML = `<div class="adm-user"><div class="ed-head"><span class="eyebrow">${esc(u.email)}</span><b>${esc(u.name || '')}</b><span class="ed-acts"><button class="btn ghost sm" id="uClose">Fechar</button></span></div>
+    <label class="f role"><span class="k">Papel</span><select id="uRole">${[['', 'Sem papel'], ['sdr', 'SDR'], ['closer', 'Closer'], ['ambos', 'Os dois']].map(([v, t]) => `<option value="${v}" ${(g.role || '') === v ? 'selected' : ''}>${t}</option>`).join('')}</select><small>A pessoa vê o núcleo e a trilha do papel. Trocar o papel não apaga o progresso.</small></label>
     <label class="chk unlock"><input type="checkbox" id="uUnlock" ${g.unlockAll ? 'checked' : ''}> Liberar tudo para esta pessoa (veterano): sem travas entre etapas e módulos</label>
     ${stages.map((st, i) => `<h4>Etapa ${i + 1} · ${esc(st.title)} ${fin[st.id] ? `<span class="tag ${fin[st.id].passed ? 'ok' : 'no'}">Prova: ${fin[st.id].right}/${fin[st.id].total} · ${fin[st.id].attempts || 1} tentativa(s)</span>` : '<span class="tag">Prova não feita</span>'}</h4>
-      ${st.sections.slice().sort((a, b) => a.order - b.order).map(sec => { const q = quizOf(sec); const ls = sec.lessons.slice().sort((a, b) => a.order - b.order); const d = ls.filter(l => done[l.id]).length; const qok = q && (qb[q.id] || 0) >= Math.ceil(q.questions.length * 0.8);
+      ${st.sections.slice().sort((a, b) => a.order - b.order).map(sec => { const q = quizOf(sec); const ls = sec.lessons.slice().sort((a, b) => a.order - b.order).map(l => l.ref ? { ...(refOrigin(l)?.l || { title: l.ref }), id: l.ref } : l); const d = ls.filter(l => done[l.id]).length; const qok = q && (qb[q.id] || 0) >= Math.ceil(q.questions.length * 0.8);
         return `<details class="u-mod"><summary><span>${sec.title.replace(/<[^>]+>/g, '')}</span><span class="muted">${d}/${ls.length} passos${q ? ` · teste ${qb[q.id] != null ? `${qb[q.id]}/${q.questions.length}` : 'não feito'}${qok ? ' ✓' : ''}` : ''}</span></summary>
           <ul>${ls.map(l => `<li><span class="${done[l.id] ? 'ok' : ''}">${done[l.id] ? '✓ ' : ''}${esc(l.title)}</span>${done[l.id] ? `<small class="muted">${new Date(done[l.id]).toLocaleDateString('pt-BR')}</small>` : `<button class="btn ghost sm" data-mark="${l.id}">Marcar concluído</button>`}</li>`).join('')}
           ${q ? `<li><span class="${qok ? 'ok' : ''}">${qok ? '✓ ' : ''}Teste do módulo</span>${qok ? `<small class="muted">${qb[q.id]}/${q.questions.length}</small>` : `<button class="btn ghost sm" data-markq="${q.id}" data-n="${q.questions.length}">Marcar aprovado</button>`}</li>` : ''}</ul></details>`; }).join('')}`).join('')}
-    ${p.certName ? `<p class="muted sm">Nome no certificado: ${esc(p.certName)}</p>` : ''}${p.lastLesson || p.lastStep ? `<p class="muted sm">Último passo aberto: ${esc((p.lastStep || p.lastLesson).title)} em ${new Date((p.lastStep || p.lastLesson).at).toLocaleString('pt-BR')}</p>` : ''}</div>`;
+    ${legacyLine(fin)}${p.certName ? `<p class="muted sm">Nome no certificado: ${esc(p.certName)}</p>` : ''}${p.lastLesson || p.lastStep ? `<p class="muted sm">Último passo aberto: ${esc((p.lastStep || p.lastLesson).title)} em ${new Date((p.lastStep || p.lastLesson).at).toLocaleString('pt-BR')}</p>` : ''}</div>`;
   $('#uClose').onclick = () => { det.innerHTML = ''; };
   // Liberações ficam num documento próprio (grants), que a pessoa lê ao entrar: o admin não escreve no progresso privado de ninguém.
-  const save = async (patch) => { try { await S.backend.setGrant(u.uid, patch); showUser(u); } catch (e) { alert('Não foi possível salvar: ' + (e.message || e.code || e)); } };
+  const save = async (patch, repaint) => { try { await S.backend.setGrant(u.uid, patch); if (repaint && peopleBody) await paintPeople(peopleBody); showUser(u); } catch (e) { alert('Não foi possível salvar: ' + (e.message || e.code || e)); } };
+  // O papel muda a coluna Papel e as células "—" da tabela: repinta a tabela e reabre o detalhe.
+  $('#uRole').onchange = (ev) => save({ role: ev.target.value || null, roleAt: Date.now() }, true);
   $('#uUnlock').onchange = (ev) => save({ unlockAll: ev.target.checked });
   $$('[data-mark]', det).forEach(b => b.onclick = () => { if (!confirm('Marcar este passo como concluído para ' + (u.name || u.email) + '?')) return; save({ done: { ...(g.done || {}), [b.dataset.mark]: Date.now() } }); });
   $$('[data-markq]', det).forEach(b => b.onclick = () => { if (!confirm('Marcar o teste como aprovado para ' + (u.name || u.email) + '?')) return; save({ quizBest: { ...(g.quizBest || {}), [b.dataset.markq]: +b.dataset.n } }); });

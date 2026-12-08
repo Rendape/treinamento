@@ -14,7 +14,8 @@
 //  touchUser(user) / saveSummary(uid, summary, detail)  resumo lido pelo painel do admin
 //  listUsers()               [{uid,name,email,lastSeen,summary}] (nomes resolvidos na hora, nunca gravados no claude)
 //  getUserProgress(uid)      detalhe do progresso de outra pessoa (admin)
-//  getGrant(uid) / setGrant(uid, patch)   liberações dadas pelo admin: {unlockAll, done:{}, quizBest:{}}
+//  getGrant(uid) / setGrant(uid, patch)   liberações dadas pelo admin: {unlockAll, done:{}, quizBest:{}, role, roleAt}
+//  listGrants()              { [uid]: grant } de todas as pessoas (painel do admin)
 
 export const FIREBASE_CONFIG = window.FIREBASE_CONFIG || null; // definido em config.js
 export const ALLOWED_DOMAIN = (window.ALLOWED_DOMAIN || 'rendape.com.br').toLowerCase();
@@ -81,6 +82,7 @@ async function createClaudeBackend(user, db){
     async getUserProgress(uid){ return ((await read('progress/' + uid)) || {}).detail || {}; },
     async getGrant(uid){ return (await read('grants/' + uid)) || {}; },
     async setGrant(uid, patch){ await merge('grants/' + uid, clean(patch)); },
+    async listGrants(){ const snap = await db.collection('grants').get(); const o = {}; snap.docs.forEach(d => { o[d.id] = d.data(); }); return o; },
   };
 }
 
@@ -138,6 +140,7 @@ export async function createFirebaseBackend(){
     async getUserProgress(uid){ return (await get('users', uid, 'private', 'progress')) || {}; },
     async getGrant(uid){ return (await get('grants', uid)) || {}; },
     async setGrant(uid, patch){ await fs.setDoc(fs.doc(db, 'grants', uid), patch, { merge: true }); },
+    async listGrants(){ const snap = await fs.getDocs(fs.collection(db, 'grants')); const o = {}; snap.docs.forEach(d => { o[d.id] = d.data(); }); return o; },
   };
 }
 
@@ -176,6 +179,7 @@ export function createMockBackend(){
     async getUserProgress(uid){ return get('progress-'+uid, {}); },
     async getGrant(uid){ return get('grant-'+uid, {}); },
     async setGrant(uid, patch){ set('grant-'+uid, { ...get('grant-'+uid, {}), ...patch }); },
+    async listGrants(){ const o = {}; Object.keys(localStorage).filter(k => k.startsWith(K + 'grant-')).forEach(k => { o[k.slice(K.length + 6)] = get(k.slice(K.length), {}); }); return o; },
   };
 }
 
