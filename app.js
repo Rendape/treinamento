@@ -1,4 +1,4 @@
-import { createBackend, ALLOWED_DOMAIN } from './backend.js?v=202612072030';
+import { createBackend, ALLOWED_DOMAIN } from './backend.js?v=202612080740';
 
 /* ========== utilidades ========== */
 const $ = (s, r = document) => r.querySelector(s);
@@ -212,7 +212,7 @@ function route() {
   if (h === '#admin' || h.startsWith('#admin/')) {
     if (!S.isAdmin) { location.hash = '#/'; return; }
     appView.hidden = true; adminView.hidden = false;
-    import('./admin.js?v=202612072030').then(m => m.renderAdmin(S, { onContentSaved: (c) => { S.content = c; buildModel(); S.resetSearch?.(); } }));
+    import('./admin.js?v=202612080740').then(m => m.renderAdmin(S, { onContentSaved: (c) => { S.content = c; buildModel(); S.resetSearch?.(); } }));
     return;
   }
   adminView.hidden = true; appView.hidden = false;
