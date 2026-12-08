@@ -1,4 +1,4 @@
-import { createBackend, ALLOWED_DOMAIN } from './backend.js?v=202610191527';
+import { createBackend, ALLOWED_DOMAIN } from './backend.js?v=202612072030';
 
 /* ========== utilidades ========== */
 const $ = (s, r = document) => r.querySelector(s);
@@ -55,6 +55,10 @@ const quizPassed = (quiz) => quiz ? ((S.progress.quizBest || {})[quiz.id] || 0) 
 const stepDone = (id) => !!(S.progress.done || {})[id];
 const itemDone = (it) => it.type === 'step' ? stepDone(it.id) : it.type === 'quiz' ? quizPassed(it.quiz) : !!(S.progress.finals || {})[it.stageId]?.passed;
 const secDone = (sec) => sec.items.every(itemDone);
+// Etapas que a prova desta etapa libera (requiresFinal), não a próxima pela ordem.
+const unlockedBy = (st) => M().stages.filter(x => x.requiresFinal === st.id);
+const stagesTxt = (l) => l.length === 1 ? `a Etapa ${l[0].n}` : `as Etapas ${l.map(x => x.n).join(' e ')}`;
+const needFinalBody = (st) => { const u = unlockedBy(st); return `Falta um passo: <b>a prova final da Etapa ${st.n}</b>. São 10 perguntas sorteadas e a nota mínima é 80%.${u.length ? ` Só depois dela ${stagesTxt(u)} ${u.length === 1 ? 'é liberada' : 'são liberadas'}.` : ''}`; };
 // Travas. Tudo libera quando o admin marca "Liberar tudo" para a pessoa.
 function stageLockReason(stage) {
   if (S.unlockAll || !stage?.requiresFinal) return '';
@@ -208,7 +212,7 @@ function route() {
   if (h === '#admin' || h.startsWith('#admin/')) {
     if (!S.isAdmin) { location.hash = '#/'; return; }
     appView.hidden = true; adminView.hidden = false;
-    import('./admin.js?v=202610191527').then(m => m.renderAdmin(S, { onContentSaved: (c) => { S.content = c; buildModel(); S.resetSearch?.(); } }));
+    import('./admin.js?v=202612072030').then(m => m.renderAdmin(S, { onContentSaved: (c) => { S.content = c; buildModel(); S.resetSearch?.(); } }));
     return;
   }
   adminView.hidden = true; appView.hidden = false;
@@ -342,9 +346,8 @@ function renderStep(view, step) {
   applyGlossary($('.lbody', view));
   $('#stepNext').onclick = () => { if (!done) { const dd = { ...(S.progress.done || {}) }; dd[step.id] = Date.now(); saveProgress({ done: dd }); } go(next ? hrefOf(next) : `#/etapa/${st.id}`);
     // Último passo do módulo sem teste: se todos os módulos da etapa estão feitos, avisa que falta a prova final.
-    if (!next && st.hasFinal && !(S.progress.finals || {})[st.id]?.passed && st.sections.every(secDone)) { const nextSt = M().stages[st.idx + 1];
-      setTimeout(() => showDone({ tone: 'ok', eyebrow: `Módulo ${sec.idx + 1} concluído`, title: `Você terminou os módulos da Etapa ${st.n}`,
-        body: `Falta um passo: <b>a prova final da Etapa ${st.n}</b>. São 10 perguntas sorteadas e a nota mínima é 80%.${nextSt ? ` Só depois dela a Etapa ${nextSt.n} é liberada.` : ''}`,
+    if (!next && st.hasFinal && !(S.progress.finals || {})[st.id]?.passed && st.sections.every(secDone)) { setTimeout(() => showDone({ tone: 'ok', eyebrow: `Módulo ${sec.idx + 1} concluído`, title: `Você terminou os módulos da Etapa ${st.n}`,
+        body: needFinalBody(st),
         primary: { label: 'Fazer a prova final', href: `#/prova/${st.id}` }, secondary: 'Fazer depois' }), 50); } };
   $('#undone')?.addEventListener('click', () => { const dd = { ...(S.progress.done || {}) }; delete dd[step.id]; saveProgress({ done: dd }); renderStep(view, step); });
 }
@@ -355,6 +358,9 @@ function renderQuiz(view, it) {
   const st = stageOfItem(it), sec = secOfItem(it); const quiz = it.quiz; const qs = quiz.questions;
   if (secLocked(sec)) { go('#/etapa/' + st.id); return; }
   const i = sec.items.indexOf(it); const d = sec.items.filter(itemDone).length;
+  // O teste abre antes dos passos: passar no teste não conclui o módulo se ainda falta passo.
+  const pendingSteps = () => sec.items.filter(x => x.type === 'step' && !itemDone(x));
+  const pendingTxt = (l) => `Falta concluir ${l.length === 1 ? 'o passo' : `${l.length} passos deste módulo, a começar por`} <b>${esc(strip(l[0].title))}</b>.`;
   view.innerHTML = `
   <div class="stepbar"><a class="back" href="#/etapa/${st.id}">${ic('arrow')} <span>Etapa ${st.n} · ${esc(sec.plainTitle)}</span></a><span class="pos">Passo ${i + 1} de ${sec.items.length}</span></div>
   <div class="sprog thin"><div class="prg"><i style="width:${Math.round(100 * d / sec.items.length)}%"></i></div></div>
@@ -363,24 +369,32 @@ function renderQuiz(view, it) {
   buildQuiz($('#quizBox'), qs, {
     best: () => (S.progress.quizBest || {})[quiz.id],
     onFinish: (right) => { const qb = { ...(S.progress.quizBest || {}) }; const prev = qb[quiz.id]; if (prev == null || right > prev) qb[quiz.id] = right; saveProgress({ quizBest: qb }); return prev; },
-    passText: (pass, perfect) => perfect ? '<b>Módulo dominado.</b> Siga para o próximo.' : pass ? '<b>Módulo concluído.</b> Releia os temas que errou quando puder.' : '<b>Ainda não.</b> Releia os passos das perguntas erradas e refaça o teste.',
+    passText: (pass, perfect) => { const pend = pass ? pendingSteps() : []; if (pend.length) return `<b>Teste aprovado.</b> ${pendingTxt(pend)}`;
+      return perfect ? '<b>Módulo dominado.</b> Siga para o próximo.' : pass ? '<b>Módulo concluído.</b> Releia os temas que errou quando puder.' : '<b>Ainda não.</b> Releia os passos das perguntas erradas e refaça o teste.'; },
     reviewLink: () => `#/etapa/${st.id}`, reviewLabel: 'Rever os passos do módulo',
     popup: ({ pass, right, total, redo, onClose }) => {
       const need = Math.ceil(total * 0.8); const nextSec = st.sections[sec.idx + 1];
       if (!pass) return showDone({ tone: 'no', eyebrow: `Teste finalizado · ${right} de ${total}`, title: 'Ainda não concluiu o módulo',
         body: `Para concluir o módulo ${sec.idx + 1} você precisa de ${need} acertos. Veja abaixo as perguntas que errou, releia os passos e refaça o teste.`,
         primary: { label: 'Refazer o teste', run: redo }, secondary: 'Ver o que errei', onClose });
+      const pend = pendingSteps();
+      if (pend.length) return showDone({ tone: 'ok', eyebrow: `Teste finalizado · ${right} de ${total}`, title: 'Teste aprovado. O módulo ainda não terminou',
+        body: `${pendingTxt(pend)}${nextSec && secLocked(nextSec) ? ` O módulo ${nextSec.idx + 1} só é liberado depois disso.` : ''}`,
+        primary: { label: 'Ir para o passo pendente', href: hrefOf(pend[0]) }, secondary: 'Ver meu resultado', onClose });
+      if (nextSec && secLocked(nextSec)) return showDone({ tone: 'ok', eyebrow: `Teste finalizado · ${right} de ${total}`, title: `Módulo ${sec.idx + 1} concluído`,
+        body: `O módulo ${nextSec.idx + 1} ainda está travado: ${esc(secLockReason(nextSec).replace(/^C/, 'c'))}.`,
+        primary: { label: 'Voltar à etapa', href: `#/etapa/${st.id}` }, secondary: 'Ver meu resultado', onClose });
       if (nextSec) return showDone({ tone: 'ok', eyebrow: `Teste finalizado · ${right} de ${total}`, title: `Módulo ${sec.idx + 1} concluído`,
         body: `Próximo: módulo ${nextSec.idx + 1}, ${esc(nextSec.plainTitle)}.`,
         primary: { label: 'Ir para o próximo módulo', href: hrefOf(nextSec.items[0]) }, secondary: 'Ver meu resultado', onClose });
-      const nextSt = M().stages[st.idx + 1];
-      if (st.hasFinal) return showDone({ tone: 'ok', eyebrow: `Teste finalizado · ${right} de ${total}`, title: `Você terminou os módulos da Etapa ${st.n}`,
-        body: `Falta um passo: <b>a prova final da Etapa ${st.n}</b>. São 10 perguntas sorteadas e a nota mínima é 80%.${nextSt ? ` Só depois dela a Etapa ${nextSt.n} é liberada.` : ''}`,
+      if (st.hasFinal && !(S.progress.finals || {})[st.id]?.passed && st.sections.every(secDone)) return showDone({ tone: 'ok', eyebrow: `Teste finalizado · ${right} de ${total}`, title: `Você terminou os módulos da Etapa ${st.n}`,
+        body: needFinalBody(st),
         primary: { label: 'Fazer a prova final', href: `#/prova/${st.id}` }, secondary: 'Fazer depois', onClose });
-      return showDone({ tone: 'ok', eyebrow: `Teste finalizado · ${right} de ${total}`, title: `Módulo ${sec.idx + 1} concluído`, body: `Você concluiu a Etapa ${st.n}.`,
+      return showDone({ tone: 'ok', eyebrow: `Teste finalizado · ${right} de ${total}`, title: `Módulo ${sec.idx + 1} concluído`, body: st.sections.every(secDone) ? `Você concluiu a Etapa ${st.n}.` : 'Siga para o próximo módulo da etapa.',
         primary: { label: 'Voltar à etapa', href: `#/etapa/${st.id}` }, secondary: 'Ver meu resultado', onClose });
     },
-    afterHtml: (pass) => { const nextSec = st.sections[sec.idx + 1]; const nx = pass ? (nextSec ? nextSec.items[0] : (st.hasFinal ? { type: 'final', stageId: st.id } : null)) : null; return nx ? `<a class="btn primary" href="${hrefOf(nx)}">${nextSec ? 'Próximo módulo' : 'Ir para a prova'} ${ic('arrow')}</a>` : `<a class="btn" href="#/etapa/${st.id}">Voltar à etapa</a>`; },
+    afterHtml: (pass) => { const pend = pass ? pendingSteps() : []; if (pend.length) return `<a class="btn primary" href="${hrefOf(pend[0])}">Ir para o passo pendente ${ic('arrow')}</a>`;
+      const nextSec = st.sections[sec.idx + 1]; const nx = pass ? (nextSec ? (secLocked(nextSec) ? null : nextSec.items[0]) : (st.hasFinal ? { type: 'final', stageId: st.id } : null)) : null; return nx ? `<a class="btn primary" href="${hrefOf(nx)}">${nextSec ? 'Próximo módulo' : 'Ir para a prova'} ${ic('arrow')}</a>` : `<a class="btn" href="#/etapa/${st.id}">Voltar à etapa</a>`; },
   });
 }
 function buildQuiz(w, qs, o) {
@@ -446,12 +460,12 @@ function renderFinal(view, st) {
       passText: (pass) => pass ? `<b>Você passou na prova da Etapa ${st.n}.</b> Gere seu certificado.` : '<b>Nota mínima é 80%.</b> Releia os módulos das perguntas erradas e tente de novo com novas perguntas.',
       reviewLink: () => `#/etapa/${st.id}`, reviewLabel: 'Rever os módulos da etapa',
       popup: ({ pass, right, total, onClose }) => {
-        const nextSt = M().stages[st.idx + 1];
+        const un = unlockedBy(st); const nextSt = un[0];
         if (!pass) return showDone({ tone: 'no', eyebrow: `Prova finalizada · ${right} de ${total}`, title: 'Ainda não foi desta vez',
           body: `A nota mínima é 80% (${Math.ceil(total * 0.8)} de ${total}). Veja abaixo o que errou, revise os módulos e tente de novo: as perguntas mudam a cada tentativa.`,
           primary: { label: 'Nova tentativa', run: start }, secondary: 'Ver o que errei', onClose });
         showDone({ tone: 'ok', eyebrow: `Prova finalizada · ${right} de ${total}`, title: `Você passou na prova da Etapa ${st.n}`,
-          body: nextSt ? `<b>A Etapa ${nextSt.n} (${esc(nextSt.title)}) está liberada.</b> Se quiser, gere antes o seu certificado.` : 'Você concluiu o treinamento. Gere o seu certificado.',
+          body: un.length ? `<b>${stagesTxt(un).replace(/^./, c => c.toUpperCase())} ${un.length === 1 ? `(${esc(nextSt.title)}) está liberada` : 'estão liberadas'}.</b> Se quiser, gere antes o seu certificado.` : 'Você concluiu esta etapa. Gere o seu certificado.',
           primary: nextSt ? { label: `Ir para a Etapa ${nextSt.n}`, href: `#/etapa/${nextSt.id}` } : { label: 'Gerar certificado', run: () => { const f = (S.progress.finals || {})[st.id]; openCert(st.n, st.title, f.right, f.total); } },
           secondary: 'Ver meu resultado', onClose });
       },
@@ -524,7 +538,9 @@ function trBuildAll() {
   });
   (F.objecoes || []).forEach((o, i) => {
     cards.push({ id: 'ob-ok-' + i, deck: 'obj', kind: 'Cliente diz', text: qt(o.q), sub: 'Resposta proposta', prop: qt(o.r), truth: true, why: `Boa resposta.${o.sig ? ' ' + o.sig : ''}` });
-    const wrong = Math.random() < 0.5 && (F.frases || []).length ? qt(pick(F.frases).no) : qt(pick(F.objecoes, o).r);
+    // A resposta errada vem de uma objeção de outro grupo: no mesmo grupo há respostas quase iguais (entrada).
+    const outras = F.objecoes.filter(x => x.g !== o.g);
+    const wrong = Math.random() < 0.5 && (F.frases || []).length ? qt(pick(F.frases).no) : qt(pick(outras.length ? outras : F.objecoes, o).r);
     cards.push({ id: 'ob-no-' + i, deck: 'obj', kind: 'Cliente diz', text: qt(o.q), sub: 'Resposta proposta', prop: wrong, truth: false, why: `Não. A resposta certa é: ${qt(o.r)}` });
   });
   (F.personas || []).forEach((p, i) => {
