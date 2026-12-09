@@ -250,7 +250,7 @@ async function showUser(u) {
   const quizOf = (sec) => C.quizzes.find(x => x.sectionId === sec.id);
   det.innerHTML = `<div class="adm-user"><div class="ed-head"><span class="eyebrow">${esc(u.email)}</span><b>${esc(u.name || '')}</b><span class="ed-acts"><button class="btn ghost sm" id="uClose">Fechar</button></span></div>
     <label class="f role"><span class="k">Papel</span><select id="uRole">${[['', 'Sem papel'], ['sdr', 'SDR'], ['closer', 'Closer'], ['ambos', 'Os dois']].map(([v, t]) => `<option value="${v}" ${(g.role || '') === v ? 'selected' : ''}>${t}</option>`).join('')}</select><small>A pessoa vê o núcleo e a trilha do papel. Trocar o papel não apaga o progresso.</small></label>
-    <label class="chk unlock"><input type="checkbox" id="uUnlock" ${g.unlockAll ? 'checked' : ''}> Liberar tudo para esta pessoa (veterano): sem travas entre etapas e módulos</label>
+    <label class="chk unlock"><input type="checkbox" id="uUnlock" ${g.unlockAll ? 'checked' : ''}> Liberar tudo para esta pessoa (veterano): sem travas entre etapas e módulos</label>${((S.config || {}).unlockEmails || []).map(e => e.toLowerCase()).includes((u.email || '').toLowerCase()) ? '<p class="muted sm" id="uFree">Este e-mail está na lista de acesso livre (Configurações): já entra sem travas.</p>' : ''}
     ${stages.map((st, i) => `<h4>Etapa ${i + 1} · ${esc(st.title)} ${fin[st.id] ? `<span class="tag ${fin[st.id].passed ? 'ok' : 'no'}">Prova: ${fin[st.id].right}/${fin[st.id].total} · ${fin[st.id].attempts || 1} tentativa(s)</span>` : '<span class="tag">Prova não feita</span>'}</h4>
       ${st.sections.slice().sort((a, b) => a.order - b.order).map(sec => { const q = quizOf(sec); const ls = sec.lessons.slice().sort((a, b) => a.order - b.order).map(l => l.ref ? { ...(refOrigin(l)?.l || { title: l.ref }), id: l.ref } : l); const d = ls.filter(l => done[l.id]).length; const qok = q && (qb[q.id] || 0) >= Math.ceil(q.questions.length * 0.8);
         return `<details class="u-mod"><summary><span>${sec.title.replace(/<[^>]+>/g, '')}</span><span class="muted">${d}/${ls.length} passos${q ? ` · teste ${qb[q.id] != null ? `${qb[q.id]}/${q.questions.length}` : 'não feito'}${qok ? ' ✓' : ''}` : ''}</span></summary>
@@ -273,14 +273,17 @@ function paintConfig(body) {
   const cfg = S.config || {}; const di = cfg.dataInfo || {};
   body.innerHTML = `<section class="adm-edit" style="max-width:720px"><div class="ed-head"><span class="eyebrow">Configurações</span></div>
     <label class="f"><span class="k">Administradores (um e-mail por linha)</span><textarea id="cfgAdmins" rows="5">${esc((cfg.admins || []).join('\n'))}</textarea><small>Só e-mails @${esc((cfg.domain || 'rendape.com.br'))}. Quem está aqui vê este painel, edita conteúdo e acompanha as pessoas.</small></label>
+    <label class="f"><span class="k">Acesso livre (um e-mail por linha)</span><textarea id="cfgUnlock" rows="4">${esc((cfg.unlockEmails || []).join('\n'))}</textarea><small>Quem entra com um destes e-mails navega por todas as etapas, módulos e provas sem travas, desde o primeiro login. As provas continuam contando nota. A trilha (SDR ou closer) segue o papel definido em Pessoas.</small></label>
     <label class="f"><span class="k">Período dos dados mostrados nos gráficos</span><input id="cfgPeriodo" type="text" value="${esc(di.periodo || '')}" placeholder="Ex.: jan–ago 2026"></label>
     <label class="f"><span class="k">Última atualização dos números</span><input id="cfgAtual" type="text" value="${esc(di.atualizado || '')}" placeholder="Ex.: 30/09/2026"></label>
     <button class="btn primary" id="cfgSave">Salvar configurações</button> <span class="muted sm" id="cfgMsg"></span></section>`;
   $('#cfgSave').onclick = async () => {
     const admins = $('#cfgAdmins').value.split('\n').map(x => x.trim().toLowerCase()).filter(Boolean);
     const bad = admins.filter(a => !a.endsWith('@' + (cfg.domain || 'rendape.com.br'))); if (bad.length) { alert('E-mails fora do domínio: ' + bad.join(', ')); return; }
+    const unlockEmails = [...new Set($('#cfgUnlock').value.split('\n').map(x => x.trim().toLowerCase()).filter(Boolean))];
+    const badU = unlockEmails.filter(a => !a.endsWith('@' + (cfg.domain || 'rendape.com.br'))); if (badU.length) { alert('E-mails fora do domínio no acesso livre: ' + badU.join(', ')); return; }
     if (!admins.includes(S.user.email) && !confirm('Seu e-mail não está na lista. Você perderá o acesso ao painel. Continuar?')) return;
-    const n = { admins, domain: cfg.domain || 'rendape.com.br', dataInfo: { periodo: $('#cfgPeriodo').value.trim(), atualizado: $('#cfgAtual').value.trim() } };
+    const n = { admins, unlockEmails, domain: cfg.domain || 'rendape.com.br', dataInfo: { periodo: $('#cfgPeriodo').value.trim(), atualizado: $('#cfgAtual').value.trim() } };
     try { await S.backend.saveConfig(n); S.config = { ...cfg, ...n }; $('#cfgMsg').textContent = 'Salvo.'; } catch (e) { $('#cfgMsg').textContent = 'Erro: ' + (e.message || e); }
   };
 }

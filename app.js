@@ -1,4 +1,4 @@
-import { createBackend, ALLOWED_DOMAIN } from './backend.js?v=202612081733';
+import { createBackend, ALLOWED_DOMAIN } from './backend.js?v=202612091426';
 
 /* ========== utilidades ========== */
 const $ = (s, r = document) => r.querySelector(s);
@@ -194,7 +194,9 @@ async function boot() {
     if (!content || (seed.seedVersion && (content.seedVersion || '') < seed.seedVersion)) { content = seed; if (S.backend.kind === 'mock') await S.backend.saveContent(content); }
     // Liberações e papel dados pelo admin (passos, testes, "Liberar tudo", papel). O papel define as trilhas do modelo.
     let g = {}; try { g = await S.backend.getGrant(user.uid) || {}; } catch (e) { console.warn('Liberações indisponíveis', e); }
-    S.unlockAll = !!g.unlockAll; S.role = ['sdr', 'closer', 'ambos'].includes(g.role) ? g.role : null; S.roleAt = +g.roleAt || 0;
+    // Acesso livre: "Liberar tudo" da pessoa ou o e-mail na lista de acesso livre das Configurações (vale já no primeiro login).
+    const freeList = (S.config.unlockEmails || []).map(e => String(e).toLowerCase());
+    S.unlockAll = !!g.unlockAll || freeList.includes((user.email || '').toLowerCase()); S.role = ['sdr', 'closer', 'ambos'].includes(g.role) ? g.role : null; S.roleAt = +g.roleAt || 0;
     S.content = content; buildModel();
     S.progress = Object.assign({}, S.backend.kind === 'claude' ? {} : lsGet('rendape-progress-cache-' + user.uid, {}), await S.backend.getProgress(user.uid));
     if (S.backend.kind === 'claude') importDemoProgress(user.uid);
@@ -241,7 +243,7 @@ function route() {
   if (h === '#admin' || h.startsWith('#admin/')) {
     if (!S.isAdmin) { location.hash = '#/'; return; }
     appView.hidden = true; adminView.hidden = false;
-    import('./admin.js?v=202612081733').then(m => m.renderAdmin(S, { onContentSaved: (c) => { S.content = c; buildModel(); S.resetSearch?.(); } }));
+    import('./admin.js?v=202612091426').then(m => m.renderAdmin(S, { onContentSaved: (c) => { S.content = c; buildModel(); S.resetSearch?.(); } }));
     return;
   }
   adminView.hidden = true; appView.hidden = false;
