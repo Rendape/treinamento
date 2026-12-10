@@ -872,3 +872,30 @@ body:not(.lesson) .lbar{display:flex}
   .persona .ini{width:44px;height:44px;font-size:1.3rem}
   .forms .five{grid-template-columns:1fr}
 }
+
+/* Ícones em selo (subtítulo, lista, números, passos, cards com selo) e roteiro como conversa */
+.ibadge{display:inline-grid;place-items:center;flex-shrink:0;width:44px;height:44px;border-radius:var(--r);background:var(--accent-soft);color:var(--accent)}
+.ibadge .pg{width:24px;height:24px;color:inherit;margin:0}
+.ibadge.sm{width:34px;height:34px;border-radius:var(--r-sm)}
+.ibadge.sm .pg{width:19px;height:19px}
+.ibadge.dot::after{content:"";width:8px;height:8px;border-radius:50%;background:var(--accent)}
+h4.hic{display:flex;align-items:center;gap:12px}
+.card > .ibadge + h4{margin-top:12px}
+.card > .ibadge + .eyebrow{display:block;margin-top:12px}
+ul.iclist{list-style:none;margin:14px 0 0;padding:0;display:grid;gap:12px}
+ul.iclist li{display:grid;grid-template-columns:34px 1fr;gap:14px;align-items:start}
+ul.iclist li > div{padding-top:5px}
+.stat6 .ibadge,.kpi .ibadge{margin-bottom:10px}
+.steps.icons > div{grid-template-columns:44px 1fr}
+.steps.icons > div::before{display:none}
+.steps .out{display:flex;gap:8px;align-items:flex-start;margin-top:8px;font-size:.9rem;color:var(--muted)}
+.steps .out .oi{width:16px;height:16px;flex-shrink:0;margin-top:3px;fill:none;stroke:var(--accent);stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.steps .out b{display:inline;font-size:.68rem;letter-spacing:.18em;text-transform:uppercase;color:var(--accent);margin-right:4px;font-weight:500}
+.chat{display:grid;gap:10px;margin-top:14px}
+.chat .bub{max-width:86%;padding:12px 16px;border:2px solid var(--line);border-radius:var(--r);line-height:1.5;font-weight:300}
+.chat .bub.me{justify-self:end;background:var(--accent-soft);border-color:transparent}
+.chat .bub.them{justify-self:start}
+.chat .bub p{color:var(--fg);margin:0}
+.chat .who{display:flex;align-items:center;gap:6px;font-weight:500;font-size:.68rem;letter-spacing:.18em;text-transform:uppercase;color:var(--accent);margin-bottom:4px}
+.chat .who .wi{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+@media (max-width:700px){.chat .bub{max-width:94%}}
